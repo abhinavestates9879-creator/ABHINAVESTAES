@@ -829,53 +829,40 @@ images.forEach((img, index) => {
 
 
 async function loadProperties() {
+    console.log("Loading approved rental properties...");
 
-    console.log("Loading started");
-
-    const { data, error } =
-await supabaseClient
-    .from("properties")
-    .select("*")
-    .eq("listing_type", "Rent")
-    .eq("property_type", "Residential")
-    .order("created_at", { ascending: false });
-
-    console.log(data);
-    console.log(error);
+    const { data, error } = await supabaseClient
+        .from("properties")
+        .select("*")
+        .eq("listing_type", "Rent")
+        .eq("property_type", "Residential")
+        .eq("approval_status", "Approved")
+        .order("created_at", { ascending: false });
 
     if (error) {
-
-        console.log(error);
+        console.error("Supabase loading error:", error.message);
+        console.error("Full error details:", error);
+        properties = [];
+        renderListings(properties);
         return;
-
     }
 
-    properties = data.map(p => {
+    console.log("Properties received from Supabase:", data);
 
-    if(typeof p.image_urls === "string"){
-
-        try{
-
-            p.image_urls =
-            JSON.parse(p.image_urls);
-
+    properties = (data || []).map(p => {
+        if (typeof p.image_urls === "string") {
+            try {
+                p.image_urls = JSON.parse(p.image_urls);
+            } catch {
+                p.image_urls = [];
+            }
         }
+        return p;
+    });
 
-        catch{
-
-            p.image_urls = [];
-
-        }
-
-    }
-
-    return p;
-
-});
-
+    console.log("Approved residential rental properties:", properties.length);
 
     renderListings(properties);
-
 }
 
 loadProperties();
