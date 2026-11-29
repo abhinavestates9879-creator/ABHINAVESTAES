@@ -396,6 +396,9 @@ async function approve(id)
     return;
   }
 
+  setNotice("Property successfully approved and published.");
+await loadData();
+
 }
 
 /* --------------------------------
@@ -573,3 +576,4 @@ checkExistingSession();
 </script>
 </body>
 </html>
+
