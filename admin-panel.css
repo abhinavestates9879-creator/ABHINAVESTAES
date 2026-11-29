@@ -1,0 +1,28 @@
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; font-family: Arial, sans-serif; background: #f2f5f8; color: #172b42; }
+.admin-wrap { width: 100%; padding: 40px 18px; }
+.admin-card { max-width: 980px; margin: 0 auto; padding: 30px; background: #fff; border-radius: 14px; box-shadow: 0 12px 35px rgba(0,0,0,.08); }
+h1 { margin: 0; color: #173758; font-size: 28px; }
+.subheading { margin: 7px 0 28px; color: #667085; }
+.login-form { max-width: 380px; margin: 25px auto; }
+.login-form label { display: block; margin-bottom: 8px; font-weight: 700; }
+.login-form input { width: 100%; padding: 13px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 16px; margin-bottom: 13px; }
+button { border: 0; border-radius: 7px; padding: 11px 18px; font-weight: 700; cursor: pointer; }
+.login-form button { width: 100%; background: #173758; color: white; }
+button:disabled { opacity: .55; cursor: wait; }
+.message { color: #a12b2b; min-height: 20px; }
+.dashboard-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-top: 22px; }
+h2 { margin: 0 0 6px; }
+.dashboard-heading p { margin: 0; color: #667085; }
+.logout-btn { background: #edf1f5; color: #173758; }
+.pending-list { display: grid; gap: 16px; margin-top: 18px; }
+.property-item { display: grid; grid-template-columns: 190px 1fr; gap: 18px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 15px; }
+.property-item > img { width: 100%; height: 160px; object-fit: cover; border-radius: 7px; }
+.property-copy h3 { margin: 0 0 8px; }
+.property-copy p { margin: 5px 0; line-height: 1.45; overflow-wrap: anywhere; }
+.actions { display: flex; gap: 10px; margin-top: 13px; }
+.accept-btn { background: #16834a; color: white; }
+.reject-btn { background: #b42318; color: white; }
+.empty-state { padding: 25px; text-align: center; color: #667085; background: #f8fafc; border-radius: 8px; }
+[hidden] { display: none !important; }
+@media (max-width: 650px) { .admin-card { padding: 20px 15px; } .property-item { grid-template-columns: 1fr; } .property-item > img { height: 210px; } .dashboard-heading { align-items: flex-start; } }

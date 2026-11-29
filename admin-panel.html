@@ -1,0 +1,575 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel | Abhinav Estates</title>
+  <link rel="stylesheet" href="admin-panel.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<body>
+  <main class="admin-wrap">
+    <section class="admin-card">
+
+      <h1>Abhinav Estates</h1>
+      <p class="subheading">Property Approval Panel</p>
+
+      <!-- LOGIN -->
+      <form id="loginForm" class="login-form">
+        <label for="adminEmail">Admin Email</label>
+        <input
+          id="adminEmail"
+          type="email"
+          placeholder="Enter admin email"
+          autocomplete="username"
+          required
+        >
+
+        <label for="adminPassword">Admin Password</label>
+        <input
+          id="adminPassword"
+          type="password"
+          placeholder="Enter admin password"
+          autocomplete="current-password"
+          required
+        >
+
+        <button type="submit" id="loginBtn">Login</button>
+        <p id="loginMessage" class="message" role="alert"></p>
+      </form>
+
+      <!-- DASHBOARD -->
+      <section id="dashboard" hidden>
+
+        <div class="dashboard-heading">
+          <div>
+            <h2>Pending Properties</h2>
+            <p>Accept to publish, or reject to remove a submission.</p>
+          </div>
+
+          <button id="logoutBtn" class="logout-btn" type="button">
+            Logout
+          </button>
+        </div>
+
+        <p id="statusMessage" class="message" role="status"></p>
+
+        <div id="pendingList" class="pending-list"></div>
+
+      </section>
+
+    </section>
+  </main>
+
+<script>
+"use strict";
+
+/* --------------------------------
+   SUPABASE CONFIGURATION
+--------------------------------- */
+
+const SUPABASE_URL =
+  "https://uxgnlacknghrxmuzjxzu.supabase.co";
+
+const SUPABASE_ANON_KEY =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV4Z25sYWNrbmdocnhtdXpqeHp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzNTAxNDgsImV4cCI6MjA5NDkyNjE0OH0.C70S14_Byz5INTtEzt1oOhM2PYkB4oqE-h3g2GMj7FY";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+const $ = id => document.getElementById(id);
+
+let rows = [];
+let busyId = null;
+
+
+/* --------------------------------
+   HELPER FUNCTIONS
+--------------------------------- */
+
+function safe(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function setNotice(message, isError = false) {
+  $("statusMessage").textContent = message;
+  $("statusMessage").classList.toggle("error", isError);
+}
+
+function destination(property) {
+  const type = String(property.property_type || "").toLowerCase();
+  const listing = String(property.listing_type || "").toLowerCase();
+
+  if (type === "residential" && listing === "rent") {
+    return "res-rent.html";
+  }
+
+  if (type === "residential" && listing === "sale") {
+    return "res-sale.html";
+  }
+
+  if (type === "commercial" && listing === "rent") {
+    return "com-rent.html";
+  }
+
+  if (type === "commercial" && listing === "sale") {
+    return "com-sale.html";
+  }
+
+  return null;
+}
+
+function formatPrice(value) {
+  const number = Number(
+    String(value ?? "").replace(/,/g, "")
+  );
+
+  if (!Number.isFinite(number) || number <= 0) {
+    return "Price on request";
+  }
+
+  return "₹" + number.toLocaleString("en-IN");
+}
+
+
+
+/* --------------------------------
+   ADMIN VERIFICATION
+--------------------------------- */
+
+async function verifyAdmin(user) {
+  const { data, error } = await db
+    .from("admin_users")
+    .select("user_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
+
+  if (!data) {
+    throw new Error(
+      "This account is not authorized to access the admin panel."
+    );
+  }
+}
+
+
+/* --------------------------------
+   SHOW DASHBOARD
+--------------------------------- */
+
+async function showDashboard(user) {
+  await verifyAdmin(user);
+
+  $("loginForm").hidden = true;
+  $("dashboard").hidden = false;
+
+  await loadData();
+}
+
+
+/* --------------------------------
+   LOAD PENDING PROPERTIES
+--------------------------------- */
+
+async function loadData() {
+  setNotice("Loading pending properties...");
+
+  $("pendingList").innerHTML = "";
+
+  const { data, error } = await db
+    .from("properties")
+    .select("*")
+    .eq("approval_status", "Pending")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    setNotice("Could not load properties: " + error.message, true);
+    return;
+  }
+
+  rows = data || [];
+
+  renderProperties();
+
+  if (rows.length === 0) {
+    setNotice("No pending properties right now.");
+  } else {
+    setNotice(rows.length + " pending listing(s)");
+  }
+}
+
+
+/* --------------------------------
+   RENDER PROPERTY CARDS
+--------------------------------- */
+
+function renderProperties() {
+  const host = $("pendingList");
+
+  if (rows.length === 0) {
+    host.innerHTML =
+      '<p class="empty-state">No pending properties right now.</p>';
+    return;
+  }
+
+  host.innerHTML = rows.map(item => {
+
+    let photos = item.image_urls;
+
+    if (typeof photos === "string") {
+      try {
+        photos = JSON.parse(photos);
+      } catch {
+        photos = [];
+      }
+    }
+
+    if (!Array.isArray(photos)) {
+      photos = [];
+    }
+
+    if (photos.length === 0 && item.image_url) {
+      photos = [item.image_url];
+    }
+
+    photos = photos.filter(url =>
+      typeof url === "string" &&
+      /^https?:\/\//i.test(url)
+    );
+
+    const image = photos.length
+      ? `<img src="${safe(photos[0])}" alt="Property image">`
+      : "";
+
+    const isBusy = busyId === String(item.id);
+
+    return `
+      <article class="property-item" data-id="${safe(item.id)}">
+
+        ${image}
+
+        <div class="property-copy">
+
+          <h3>${safe(item.building || "Property")}</h3>
+
+          <p>
+            <strong>
+              ${safe(item.property_type)} /
+              ${safe(item.listing_type)}
+            </strong>
+          </p>
+
+          <p>
+            ${safe(item.location)}
+            ${item.sub_location
+              ? ", " + safe(item.sub_location)
+              : ""}
+          </p>
+
+          <p>
+            Price: ${safe(formatPrice(item.rent_price))}
+          </p>
+
+          <p>
+            Area: ${safe(item.area_sqft || "—")} sq.ft.
+          </p>
+
+          <p>
+            Bedrooms: ${safe(item.bedrooms || "—")}
+          </p>
+
+          <p>
+            Owner: ${safe(item.owner_name || "—")}
+          </p>
+
+          <p>
+            Phone: ${safe(item.phone || "—")}
+          </p>
+
+          <p>
+            Email: ${safe(item.email || "—")}
+          </p>
+
+          <p>
+            ${safe(item.details || "No additional details")}
+          </p>
+
+          ${
+            photos.length > 1
+              ? `<p>${photos.length} images submitted</p>`
+              : ""
+          }
+
+          <div class="actions">
+
+            <button
+              type="button"
+              class="accept-btn"
+              data-action="approve"
+              data-id="${safe(item.id)}"
+              ${isBusy ? "disabled" : ""}
+            >
+              ${isBusy ? "Please wait..." : "Accept & Publish"}
+            </button>
+
+            <button
+              type="button"
+              class="reject-btn"
+              data-action="reject"
+              data-id="${safe(item.id)}"
+              ${isBusy ? "disabled" : ""}
+            >
+              Reject
+            </button>
+
+          </div>
+
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+  
+/* --------------------------------
+   APPROVE PROPERTY
+--------------------------------- */
+
+async function approve(id) 
+{
+  const property = rows.find(
+    item => String(item.id) === String(id)
+  );
+
+  if (!property) return;
+
+  const page = destination(property);
+
+  if (!page) {
+    setNotice("Property category is invalid.", true);
+    return;
+  }
+
+  if (!confirm(
+    `Publish "${property.building || "this property"}" on ${page}?`
+  )) return;
+
+  busyId = String(id);
+  renderProperties();
+  setNotice("Approving property...");
+
+  const { data, error } = await db
+    .from("properties")
+    .update({ approval_status: "Approved" })
+    .eq("id", id)
+    .eq("approval_status", "Pending")
+    .select("id")
+    .maybeSingle();
+
+  busyId = null;
+
+  if (error) {
+    setNotice("Approve failed: " + error.message, true);
+    renderProperties();
+    return;
+  }
+
+  if (!data) {
+    setNotice(
+      "Property update nahi hui. Admin permission ya status check karo.",
+      true
+    );
+    await loadData();
+    return;
+  }
+
+}
+
+/* --------------------------------
+   REJECT PROPERTY
+--------------------------------- */
+
+
+async function reject(id) {
+  const property = rows.find(
+    item => String(item.id) === String(id)
+  );
+
+  if (!property) return;
+
+  if (!confirm(
+    `Are you sure you want to reject and delete "${property.building || "this property"}"?`
+  )) return;
+
+  busyId = String(id);
+  renderProperties();
+  setNotice("Deleting property...");
+
+  const { data, error } = await db
+    .from("properties")
+    .delete()
+    .eq("id", id)
+    .eq("approval_status", "Pending")
+    .select("id")
+    .maybeSingle();
+
+  busyId = null;
+
+  if (error) {
+    setNotice("Delete failed: " + error.message, true);
+    renderProperties();
+    return;
+  }
+
+  if (!data) {
+    setNotice(
+      "Property delete nahi hui. Admin permission ya status check karo.",
+      true
+    );
+    await loadData();
+    return;
+  }
+
+  setNotice("Property successfully deleted from Supabase.");
+  await loadData();
+}
+  
+/* --------------------------------
+   LOGIN
+--------------------------------- */
+
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const email = $("adminEmail").value.trim();
+  const password = $("adminPassword").value;
+  const message = $("loginMessage");
+  const loginBtn = $("loginBtn");
+
+  message.textContent = "Checking login details...";
+  loginBtn.disabled = true;
+
+  try {
+    const { data, error } = await db.auth.signInWithPassword({
+      email: email,
+      password: password
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    await showDashboard(data.user);
+
+    message.textContent = "";
+
+  } catch (error) {
+
+    await db.auth.signOut();
+
+    message.textContent = error.message;
+
+    $("dashboard").hidden = true;
+    $("loginForm").hidden = false;
+
+  } finally {
+    loginBtn.disabled = false;
+  }
+});
+
+
+/* --------------------------------
+   ACCEPT / REJECT BUTTON EVENTS
+--------------------------------- */
+
+$("pendingList").addEventListener("click", async event => {
+
+  const button = event.target.closest("button[data-action]");
+
+  if (!button || button.disabled) {
+    return;
+  }
+
+  const id = button.dataset.id;
+  const action = button.dataset.action;
+
+  if (action === "approve") {
+    await approve(id);
+  }
+
+  if (action === "reject") {
+    await reject(id);
+  }
+});
+
+
+/* --------------------------------
+   LOGOUT
+--------------------------------- */
+
+$("logoutBtn").addEventListener("click", async () => {
+
+  const { error } = await db.auth.signOut();
+
+  if (error) {
+    setNotice("Logout failed: " + error.message, true);
+    return;
+  }
+
+  rows = [];
+
+  $("dashboard").hidden = true;
+  $("loginForm").hidden = false;
+
+  $("adminEmail").value = "";
+  $("adminPassword").value = "";
+  $("loginMessage").textContent = "";
+
+});
+
+
+/* --------------------------------
+   RESTORE EXISTING SESSION
+--------------------------------- */
+
+async function checkExistingSession() {
+
+  const { data, error } = await db.auth.getSession();
+
+  if (error) {
+    console.error(error);
+    return;
+  }
+
+  const user = data.session?.user;
+
+  if (!user) {
+    return;
+  }
+
+  try {
+    await showDashboard(user);
+  } catch (error) {
+    await db.auth.signOut();
+    $("loginMessage").textContent = error.message;
+  }
+}
+
+checkExistingSession();
+
+</script>
+</body>
+</html>
